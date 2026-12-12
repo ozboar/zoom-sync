@@ -50,10 +50,25 @@ pub trait HasTime {
 pub trait HasWeather {
     /// Set weather display. WMO code is converted to board-specific icon internally.
     fn set_weather(&mut self, wmo: u8, is_day: bool, current: u8, low: u8, high: u8) -> Result<()>;
+    /// Legacy boards accept unsigned temperatures; LCDs with a sign bit override this.
+    fn set_signed_weather(
+        &mut self,
+        wmo: u8,
+        day: bool,
+        cur: i16,
+        low: i16,
+        high: i16,
+    ) -> Result<()> {
+        let byte = |v: i16| v.clamp(0, 255) as u8;
+        self.set_weather(wmo, day, byte(cur), byte(low), byte(high))
+    }
 }
 
 /// System info display capability (CPU temp, GPU temp, download speed)
 pub trait HasSystemInfo {
+    fn supports_download(&self) -> bool {
+        true
+    }
     fn set_system_info(&mut self, cpu: u8, gpu: u8, download: f32) -> Result<()>;
 }
 

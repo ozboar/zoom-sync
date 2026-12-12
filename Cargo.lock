@@ -4507,6 +4507,7 @@ dependencies = [
  "windows",
  "zoom-sync-core",
  "zoom65v3",
+ "zoom75",
 ]
 
 [[package]]
@@ -4521,6 +4522,15 @@ dependencies = [
 [[package]]
 name = "zoom65v3"
 version = "0.4.0"
+dependencies = [
+ "chrono",
+ "hidapi",
+ "zoom-sync-core",
+]
+
+[[package]]
+name = "zoom75"
+version = "0.1.0"
 dependencies = [
  "chrono",
  "hidapi",

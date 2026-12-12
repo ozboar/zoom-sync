@@ -1,6 +1,7 @@
 //! Utilities for getting weather info
 
 use std::error::Error;
+use std::time::Duration;
 
 use bpaf::Bpaf;
 use chrono::Timelike;
@@ -46,13 +47,13 @@ pub enum WeatherArgs {
         wmo: u8,
         /// Current temperature
         #[bpaf(positional("CUR"))]
-        current: u8,
+        current: i16,
         /// Minumum temperature
         #[bpaf(positional("MIN"))]
-        min: u8,
+        min: i16,
         /// Maximum temperature
         #[bpaf(positional("MAX"))]
-        max: u8,
+        max: i16,
     },
 }
 
@@ -63,8 +64,11 @@ pub async fn get_coords() -> Result<(f32, f32), Box<dyn Error>> {
         ..Default::default()
     })?;
     let info = ipinfo.lookup_self_v4().await?;
-    let (lat, long) = info.loc.split_once(',').unwrap();
-    Ok((lat.parse().unwrap(), long.parse().unwrap()))
+    let (lat, long) = info
+        .loc
+        .split_once(',')
+        .ok_or("invalid geolocation coordinates")?;
+    Ok((lat.parse()?, long.parse()?))
 }
 
 /// Weather data from API
@@ -91,13 +95,23 @@ pub async fn get_weather(
         .query()
         .await?;
 
-    let current = res.current_weather.unwrap();
+    let current = res.current_weather.ok_or("current weather missing")?;
     let wmo = current.weathercode as u8;
     let is_day = current.is_day == 1.0;
 
-    let daily = res.daily.unwrap();
-    let mut min = daily.temperature_2m_min.first().unwrap().unwrap();
-    let mut max = daily.temperature_2m_max.first().unwrap().unwrap();
+    let daily = res.daily.ok_or("daily forecast missing")?;
+    let mut min = daily
+        .temperature_2m_min
+        .first()
+        .copied()
+        .flatten()
+        .ok_or("daily minimum missing")?;
+    let mut max = daily
+        .temperature_2m_max
+        .first()
+        .copied()
+        .flatten()
+        .ok_or("daily maximum missing")?;
     let mut temp = current.temperature;
 
     if fahrenheit {
@@ -125,41 +139,32 @@ pub async fn apply_weather(
     match args {
         WeatherArgs::Disabled => println!("skipping weather"),
         WeatherArgs::Auto { coords } => {
-            // attempt to backfill coordinates if not provided
-            if coords.is_none() {
-                match get_coords().await {
-                    Ok((lat, long)) => {
-                        *coords = Some(Coords {
-                            coords: (),
-                            lat,
-                            long,
-                        })
-                    },
-                    Err(e) => eprintln!("warning: failed to fetch geolocation from ipinfo: {e}"),
-                }
-            }
-
-            // try to update weather if we have some coordinates
-            if let Some(Coords { lat, long, .. }) = *coords {
-                match get_weather(lat, long, farenheit).await {
-                    Ok(data) => {
-                        weather
-                            .set_weather(
-                                data.wmo,
-                                data.is_day,
-                                data.current as u8,
-                                data.min as u8,
-                                data.max as u8,
-                            )
-                            .map_err(|e| format!("failed to set weather: {e}"))?;
-                        println!(
-                            "updated weather {{ wmo: {}, is_day: {}, current: {}, min: {}, max: {} }}",
-                            data.wmo, data.is_day, data.current, data.min, data.max
-                        );
-                    },
-                    Err(e) => eprintln!("failed to fetch weather, skipping: {e}"),
-                }
-            }
+            let timeout = Duration::from_secs(10);
+            let location = match coords {
+                Some(location) => location,
+                None => {
+                    let (lat, long) = tokio::time::timeout(timeout, get_coords()).await??;
+                    coords.insert(Coords {
+                        coords: (),
+                        lat,
+                        long,
+                    })
+                },
+            };
+            let data =
+                tokio::time::timeout(timeout, get_weather(location.lat, location.long, farenheit))
+                    .await??;
+            weather.set_signed_weather(
+                data.wmo,
+                data.is_day,
+                data.current as i16,
+                data.min as i16,
+                data.max as i16,
+            )?;
+            println!(
+                "updated weather {{ wmo: {}, is_day: {}, current: {}, min: {}, max: {} }}",
+                data.wmo, data.is_day, data.current, data.min, data.max
+            );
         },
         WeatherArgs::Manual {
             wmo,
@@ -170,7 +175,7 @@ pub async fn apply_weather(
         } => {
             let hour = chrono::Local::now().hour();
             let is_day = (6..=18).contains(&hour);
-            weather.set_weather(*wmo, is_day, *current, *min, *max)?;
+            weather.set_signed_weather(*wmo, is_day, *current, *min, *max)?;
         },
     }
 
