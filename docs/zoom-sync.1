@@ -4,7 +4,7 @@
 .PP
 .SH SYNOPSIS
 .nf
-\fBzoom\-sync\fP\fR \fP\fR[\fP\fB\-\-auto\fP\fR | \fP\fB\-\-zoom65v3\fP\fR] [\fP\fICOMMAND ...\fP\fR]\fP\fR
+\fBzoom\-sync\fP\fR \fP\fR[\fP\fB\-\-auto\fP\fR | \fP\fB\-\-zoom65v3\fP\fR | \fP\fB\-\-zoom75\fP\fR] [\fP\fICOMMAND ...\fP\fR]\fP\fR
 \fP\fBzoom\-sync\fP\fR \fP\fBtray\fP\fR \fP\fR
 \fP\fBzoom\-sync\fP\fR \fP\fBset\fP\fR \fP\fICOMMAND ...\fP\fR
 \fP\fBzoom\-sync\fP\fR \fP\fBset\fP\fR \fP\fBtime\fP\fR \fP\fR
@@ -20,9 +20,9 @@
 .fi
 .SH ZOOM-SYNC\ 
 .SH NAME
-\fRzoom\-sync \- \fP\fRCross\-platform utility for syncing zoom65v3 screen modules\fP
+\fRzoom\-sync \- \fP\fRCross\-platform utility for syncing Zoom65 V3 and Zoom75 Wireless screen modules\fP
 .SH SYNOPSIS
-\fBzoom\-sync\fP\fR \fP\fR[\fP\fB\-\-auto\fP\fR | \fP\fB\-\-zoom65v3\fP\fR] [\fP\fICOMMAND ...\fP\fR]\fP
+\fBzoom\-sync\fP\fR \fP\fR[\fP\fB\-\-auto\fP\fR | \fP\fB\-\-zoom65v3\fP\fR | \fP\fB\-\-zoom75\fP\fR] [\fP\fICOMMAND ...\fP\fR]\fP
 .PP
 .SS BOARD\ SELECTION:
 .TP
@@ -32,6 +32,10 @@
 .TP
 \fB    \-\-zoom65v3\fP
 \fRZoom65 V3\fP
+.PP
+.TP
+\fB    \-\-zoom75\fP
+\fROriginal Zoom75 Wireless over USB\fP
 .PP
 .PP
 .SS AVAILABLE\ OPTIONS:
@@ -198,7 +202,7 @@ unitless.\fP
 .PP
 .TP
 \fB    \-\-gpu\fP\fR=\fP\fIID\fP
-\fRGPU device id to fetch temperature data for (nvidia only)\fP
+\fRGPU device index (Nvidia via NVML, or Linux amdgpu edge sensor)\fP
 .PP
 .TP
 \fR[default: 0]\fP

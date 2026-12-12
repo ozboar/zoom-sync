@@ -35,7 +35,7 @@ impl CpuMode {
 #[derive(Clone, Debug, bpaf::Bpaf)]
 pub enum GpuMode {
     Id(
-        /// GPU device id to fetch temperature data for (nvidia only)
+        /// GPU device index (Nvidia via NVML, or Linux amdgpu edge sensor)
         #[bpaf(long("gpu"), argument::<u32>("ID"), fallback(0), display_fallback)]
         u32,
     ),
@@ -58,35 +58,45 @@ impl GpuMode {
 /// Helper struct to track gpu temperature
 pub struct GpuTemp {
     maybe_device: Option<Device<'static>>,
+    amd_sensor: Option<Component>,
 }
 
 impl GpuTemp {
     /// Construct a new gpu temperature monitor, optionally selecting by device index
     pub fn new(index: u32) -> Self {
-        static NVML: LazyLock<Option<Nvml>> = LazyLock::new(|| {
-            let nvml = Nvml::init().ok();
-            if nvml.is_none() {
-                eprintln!("warning: nvml not found (nvidia gpu temp unavailable)");
-            }
-            nvml
-        });
-
-        let maybe_device = NVML.as_ref().and_then(|nvml| {
-            let device = nvml.device_by_index(index).ok();
-            if device.is_none() {
-                eprintln!("warning: gpu device {index} not found")
-            }
-            device
-        });
-
-        Self { maybe_device }
+        static NVML: LazyLock<Option<Nvml>> = LazyLock::new(|| Nvml::init().ok());
+        let maybe_device = NVML
+            .as_ref()
+            .and_then(|nvml| nvml.device_by_index(index).ok());
+        let amd_sensor = if cfg!(target_os = "linux") && maybe_device.is_none() {
+            let components: Vec<_> = Components::new_with_refreshed_list().into();
+            components
+                .into_iter()
+                .filter(|c| c.label().starts_with("amdgpu edge"))
+                .nth(index as usize)
+        } else {
+            None
+        };
+        if maybe_device.is_none() && amd_sensor.is_none() {
+            eprintln!("warning: no GPU temperature sensor found for device {index}");
+        }
+        Self {
+            maybe_device,
+            amd_sensor,
+        }
     }
 
     // Refresh and poll the current temperature
-    pub fn get_temp(&self, farenheit: bool) -> Option<u8> {
+    pub fn get_temp(&mut self, farenheit: bool) -> Option<u8> {
         self.maybe_device
             .as_ref()
             .and_then(|d| d.temperature(TemperatureSensor::Gpu).ok())
+            .map(|v| v as f32)
+            .or_else(|| {
+                let sensor = self.amd_sensor.as_mut()?;
+                sensor.refresh();
+                sensor.temperature()
+            })
             .map(|v| {
                 if farenheit {
                     (v as f64 * 9. / 5. + 32.) as u8
@@ -171,7 +181,7 @@ pub fn apply_system(
     board: &mut dyn Board,
     farenheit: bool,
     cpu: &mut Either<CpuTemp, u8>,
-    gpu: &Either<GpuTemp, u8>,
+    gpu: &mut Either<GpuTemp, u8>,
     download: Option<f32>,
 ) -> Result<(), Box<dyn Error>> {
     let system_info = board
@@ -189,7 +199,7 @@ pub fn apply_system(
     }
 
     let mut gpu_temp = gpu
-        .as_ref()
+        .as_mut()
         .map_left(|g| g.get_temp(farenheit).unwrap_or_default())
         .map_right(|v| *v)
         .into_inner();
@@ -198,14 +208,19 @@ pub fn apply_system(
         gpu_temp = 99;
     }
 
+    let supports_download = system_info.supports_download();
+    if download.is_some() && !supports_download {
+        return Err("board does not support download speed".into());
+    }
     let download = download.unwrap_or_default();
 
     system_info
         .set_system_info(cpu_temp, gpu_temp, download)
         .map_err(|e| format!("failed to set system info: {e}"))?;
-    println!(
-        "updated system info {{ cpu_temp: {cpu_temp}, gpu_temp: {gpu_temp}, download: {download} }}"
-    );
+    println!("updated temperatures: CPU {cpu_temp}, GPU {gpu_temp}");
+    if supports_download {
+        println!("updated download speed: {download}");
+    }
 
     Ok(())
 }

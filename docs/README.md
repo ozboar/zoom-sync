@@ -18,9 +18,9 @@
 
 ## zoom-sync
 
-Cross-platform utility for syncing zoom65v3 screen modules
+Cross-platform utility for syncing Zoom65 V3 and Zoom75 Wireless screen modules
 
-**Usage**: **`zoom-sync`** \[**`--auto`** | **`--zoom65v3`**\] \[_`COMMAND ...`_\]
+**Usage**: **`zoom-sync`** \[**`--auto`** | **`--zoom65v3`** | **`--zoom75`**\] \[_`COMMAND ...`_\]
 
 
 
@@ -29,6 +29,8 @@ Cross-platform utility for syncing zoom65v3 screen modules
   Auto-detect connected board (default)
 - **`    --zoom65v3`** &mdash; 
   Zoom65 V3
+- **`    --zoom75`** &mdash; 
+  Original Zoom75 Wireless over USB
 
 
 
@@ -155,7 +157,7 @@ Set system info
 - **`-c`**, **`--cpu-temp`**=_`TEMP`_ &mdash; 
   Manually set CPU temperature
 - **`    --gpu`**=_`ID`_ &mdash; 
-  GPU device id to fetch temperature data for (nvidia only)
+  GPU device index (Nvidia via NVML, or Linux amdgpu edge sensor)
    
   [default: 0]
 - **`-g`**, **`--gpu-temp`**=_`TEMP`_ &mdash; 

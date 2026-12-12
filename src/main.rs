@@ -204,7 +204,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                         board.as_mut(),
                         farenheit,
                         &mut cpu_mode.either(),
-                        &gpu_mode.either(),
+                        &mut gpu_mode.either(),
                         download,
                     ),
                     SetCommand::Screen(args) => apply_screen(&args, board.as_mut()),
@@ -302,6 +302,9 @@ fn main() -> Result<(), Box<dyn Error>> {
                         },
                     },
                     SetCommand::Clear => {
+                        if board.as_image().is_none() && board.as_gif().is_none() {
+                            return Err("board does not support media".into());
+                        }
                         if let Some(img) = board.as_image() {
                             img.clear_image()?;
                         }

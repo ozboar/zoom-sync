@@ -9,7 +9,7 @@ use windows::Win32::UI::WindowsAndMessaging::{
     DispatchMessageW, PeekMessageW, TranslateMessage, MSG, PM_REMOVE,
 };
 
-use chrono::DurationRound;
+use chrono::Timelike;
 use either::Either;
 use futures::future::OptionFuture;
 use image::codecs::gif::GifDecoder;
@@ -135,7 +135,7 @@ async fn async_tray_app(board_kind: BoardKind) -> Result<(), Box<dyn Error>> {
     let mut retry_interval = tokio::time::interval(state.config.refresh.retry);
     retry_interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
 
-    // Time sync interval (only used in 12hr mode, syncs on the hour)
+    // Align both clock formats with local time on the hour.
     let mut time_interval: Option<tokio::time::Interval> = None;
 
     // Reactive mode (Linux only)
@@ -326,7 +326,7 @@ async fn async_tray_app(board_kind: BoardKind) -> Result<(), Box<dyn Error>> {
 
                         // Initialize reactive mode if configured (Linux only)
                         #[cfg(target_os = "linux")]
-                        if state.config.general.initial_screen == "reactive" {
+                        if b.as_screen().is_some() && state.config.general.initial_screen == "reactive" {
                             println!("initializing reactive mode");
                             if let Some(screen) = b.as_screen() {
                                 let _ = screen.set_screen("image");
@@ -373,10 +373,9 @@ async fn async_tray_app(board_kind: BoardKind) -> Result<(), Box<dyn Error>> {
                             eprintln!("time sync failed: {e}");
                         }
 
-                        // Set up time interval for 12hr mode
-                        if state.config.general.use_12hr_time {
-                            time_interval = Some(create_hourly_interval());
-                        }
+                        time_interval = Some(create_hourly_interval());
+                        weather_interval.reset_immediately();
+                        system_interval.reset_immediately();
 
                         // Set board, then update menu with features
                         board = Some(b);
@@ -399,10 +398,8 @@ async fn async_tray_app(board_kind: BoardKind) -> Result<(), Box<dyn Error>> {
                         Ok(()) => {}
                         Err(e) => {
                             eprintln!("weather update failed: {e}");
-                            // Check if board disconnected
-                            if e.to_string().contains("device") {
-                                handle_disconnect(&mut board, &mut state, &menu_items);
-                            }
+                            let retry = state.config.refresh.weather.min(Duration::from_secs(60));
+                            weather_interval.reset_after(retry);
                         }
                     }
                 }
@@ -411,7 +408,7 @@ async fn async_tray_app(board_kind: BoardKind) -> Result<(), Box<dyn Error>> {
             // System info updates (only if board connected and enabled)
             _ = system_interval.tick(), if board.is_some() && state.config.system_info.enabled => {
                 if let Some(ref mut b) = board {
-                    if let (Some(ref mut c), Some(ref g)) = (&mut cpu, &gpu) {
+                    if let (Some(ref mut c), Some(ref mut g)) = (&mut cpu, &mut gpu) {
                         if let Err(e) = apply_system(
                             b.as_mut(),
                             state.config.general.fahrenheit,
@@ -420,22 +417,18 @@ async fn async_tray_app(board_kind: BoardKind) -> Result<(), Box<dyn Error>> {
                             None,
                         ) {
                             eprintln!("system update failed: {e}");
-                            if e.to_string().contains("device") {
-                                handle_disconnect(&mut board, &mut state, &menu_items);
-                            }
+                            handle_disconnect(&mut board, &mut state, &menu_items);
                         }
                     }
                 }
             }
 
-            // Time sync (12hr mode, on the hour)
+            // Resync on the hour, including in 24-hour mode.
             Some(_) = OptionFuture::from(time_interval.as_mut().map(|i| i.tick())), if board.is_some() => {
                 if let Some(ref mut b) = board {
                     if let Err(e) = crate::apply_time(b.as_mut(), state.config.general.use_12hr_time) {
                         eprintln!("time sync failed: {e}");
-                        if e.to_string().contains("device") {
-                            handle_disconnect(&mut board, &mut state, &menu_items);
-                        }
+                        handle_disconnect(&mut board, &mut state, &menu_items);
                     }
                 }
             }
@@ -566,7 +559,7 @@ async fn handle_command(
                     }
                 }
                 if state.config.system_info.enabled {
-                    if let (Some(ref mut c), Some(ref g)) = (cpu, gpu) {
+                    if let (Some(ref mut c), Some(ref mut g)) = (cpu, gpu) {
                         if let Err(e) =
                             apply_system(b.as_mut(), state.config.general.fahrenheit, c, g, None)
                         {
@@ -701,16 +694,10 @@ fn build_weather_args(config: &Config) -> crate::weather::WeatherArgs {
 
 fn create_hourly_interval() -> tokio::time::Interval {
     let now = chrono::Local::now();
-    let delay = now
-        .duration_trunc(chrono::TimeDelta::try_minutes(60).unwrap())
-        .unwrap()
-        .timestamp_millis()
-        + 100
-        - now.timestamp_millis();
-    let mut interval = tokio::time::interval_at(
-        tokio::time::Instant::now() + Duration::from_millis(delay as u64),
-        Duration::from_secs(60 * 60),
-    );
+    let elapsed = Duration::new(u64::from(now.minute() * 60 + now.second()), now.nanosecond());
+    let hour = Duration::from_secs(3600);
+    let first = tokio::time::Instant::now() + hour.saturating_sub(elapsed);
+    let mut interval = tokio::time::interval_at(first, hour);
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     interval
 }

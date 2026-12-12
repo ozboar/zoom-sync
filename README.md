@@ -1,6 +1,28 @@
 # zoom-sync
 
-Cross-platform utility to sync Zoom65 v3 screen modules.
+Cross-platform utility to sync Zoom65 V3 and original Zoom75 Wireless screen modules.
+
+### Zoom75 Wireless over USB
+
+Connect the original Zoom75 Wireless with a USB cable and run `zoom-sync` to
+start the tray, or use `zoom-sync --zoom75` to select this board explicitly.
+On connection the tray sets the local time, updates the weather and sends CPU
+and GPU temperatures. It resyncs the clock hourly. The default weather and
+sensor intervals are one hour and ten seconds respectively. Set
+`weather.latitude` and `weather.longitude` in the user configuration to select
+a fixed location. See **Running on startup** below to enable automatic sync at login.
+
+The Zoom75 LCD displays the current outdoor temperature and weather condition.
+Linux users need read/write access to the vendor HID interface. For a local
+graphical session, the following udev rule can be installed as
+`/etc/udev/rules.d/70-zoom75.rules`. Reload udev rules and reconnect the
+keyboard after installation.
+
+```udev
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1ea7", ATTRS{idProduct}=="ced3", ENV{ID_USB_INTERFACE_NUM}=="01", TAG+="uaccess"
+```
+
+The following feature table describes the Zoom65 V3.
 
 ## Features
 
@@ -18,7 +40,7 @@ Cross-platform utility to sync Zoom65 v3 screen modules.
 | Time sync           | Supported              | Supported                       |
 | 12hr time           | Simulated              | Not supported                   |
 | CPU temperature     | Supported              | Supported                       |
-| GPU temperature     | Nvidia only            | Supported                       |
+| GPU temperature     | Nvidia, AMD on Linux   | Supported                       |
 | Download rate       | Manual only            | Supported                       |
 | Manually set data   | Supported              | Not supported                   |
 | Image/gif upload    | Supported w/ custom bg | Not supported (use web driver)  |
@@ -166,7 +188,7 @@ zoom-sync set time
 - [x] Fetch CPU temp
 - [x] Fetch GPU temp
   - [x] Nvidia
-  - [ ] AMD
+  - [x] AMD on Linux (amdgpu edge sensor)
 - [ ] Monitor download rate
 - [x] Poll and reconnect to keyboard
 - [x] CLI arguments

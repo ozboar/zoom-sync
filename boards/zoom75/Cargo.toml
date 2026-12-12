@@ -1,0 +1,11 @@
+[package]
+name = "zoom75"
+version = "0.1.0"
+description = "USB HID support for the original Zoom75 Wireless LCD"
+license = "MIT"
+edition = "2021"
+
+[dependencies]
+zoom-sync-core = { path = "../core", version = "0.1" }
+chrono.workspace = true
+hidapi.workspace = true
